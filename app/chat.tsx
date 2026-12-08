@@ -8,7 +8,7 @@ import { Message } from '@/components/chat/message'
 import { ModelSelector } from '@/components/settings/model-selector'
 import { Settings } from '@/components/settings/settings'
 import { useSettings } from '@/components/settings/use-settings'
-import { useSharedChatContext } from '@/lib/chat-context'
+import { chatErrorMessage, useSharedChatContext } from '@/lib/chat-context'
 import { useSandboxStore } from './state'
 
 const examples = [
@@ -17,10 +17,11 @@ const examples = [
   { label: '习惯打卡', icon: ListChecks, prompt: '做一个可添加习惯的七天打卡工具，显示进度，在本地保存记录。' },
 ]
 
-export function Chat({ projectId, saving, hasSource, onStart }: {
+export function Chat({ projectId, saving, hasSource, restoring, onStart }: {
   projectId: string
   saving: boolean
   hasSource: boolean
+  restoring: boolean
   onStart: (prompt: string) => void
 }) {
   const draftKey = `vibe-prompt-${projectId}`
@@ -31,7 +32,7 @@ export function Chat({ projectId, saving, hasSource, onStart }: {
   const { chat } = useSharedChatContext()
   const { modelId, reasoningEffort } = useSettings()
   const { messages, sendMessage, status, stop, error, clearError } = useChat({ chat })
-  const busy = saving || status === 'submitted' || status === 'streaming'
+  const busy = restoring || saving || status === 'submitted' || status === 'streaming'
 
   useEffect(() => {
     useSandboxStore.getState().setChatStatus(status)
@@ -60,7 +61,7 @@ export function Chat({ projectId, saving, hasSource, onStart }: {
       <header className="studio-panel-heading">
         <h2 id="studio-chat-label">创作对话</h2>
         <span className="studio-processing" role="status">
-          {busy && <><Loader2 size={14} className="animate-spin" />{saving ? '正在保存' : '正在生成'}</>}
+          {busy && <><Loader2 size={14} className="animate-spin" />{saving ? '正在保存' : restoring ? '正在恢复' : '正在生成'}</>}
         </span>
       </header>
       {!messages.length ? (
@@ -82,7 +83,7 @@ export function Chat({ projectId, saving, hasSource, onStart }: {
         </Conversation>
       )}
       <form className="studio-composer" onSubmit={submit}>
-        {error && <p className="studio-error" role="alert">生成失败。重新发送即可重试。</p>}
+        {error && <p className="studio-error" role="alert">{chatErrorMessage(error)}</p>}
         <label htmlFor="studio-prompt" className="sr-only">描述你的需求</label>
         <textarea ref={field} id="studio-prompt" value={input} onChange={(event) => updateDraft(event.target.value)}
           placeholder={hasSource ? '描述要改的地方…' : '例如，做一个支持报名的社区活动页…'}
@@ -96,7 +97,7 @@ export function Chat({ projectId, saving, hasSource, onStart }: {
         <div className="studio-composer-actions">
           <ModelSelector className="studio-model-selector" /><Settings />
           <kbd className="studio-shortcut" title="Ctrl 或 Command 加 Enter 发送">⌘/Ctrl ↵</kbd>
-          {busy && !saving ? <button type="button" className="studio-button studio-stop" onClick={() => void stop()}><Square size={14} />停止</button>
+          {busy && !saving && !restoring ? <button type="button" className="studio-button studio-stop" onClick={() => void stop()}><Square size={14} />停止</button>
             : <button type="submit" className="studio-button studio-primary studio-send" aria-keyshortcuts="Meta+Enter Control+Enter" disabled={busy || !input.trim()}><ArrowUp size={16} />发送</button>}
         </div>
       </form>

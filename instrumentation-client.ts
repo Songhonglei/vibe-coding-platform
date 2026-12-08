@@ -7,5 +7,6 @@ initBotId({
       method: 'POST',
     },
     { path: '/api/errors', method: 'POST' },
+    { path: '/api/sandboxes/restore', method: 'POST' },
   ],
 })

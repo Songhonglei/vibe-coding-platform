@@ -11,6 +11,12 @@ import { toast } from 'sonner'
 
 const ChatContext = createContext<Chat<ChatUIMessage> | undefined>(undefined)
 
+export function chatErrorMessage(error: Error) {
+  let message = error.message
+  try { message = JSON.parse(message).error ?? message } catch {}
+  return typeof message === 'string' && message.length < 240 ? message : '生成请求失败，请重试。'
+}
+
 export function ChatProvider({ children, project, onFinish }: {
   children: ReactNode
   project: Project
@@ -53,9 +59,8 @@ export function ChatProvider({ children, project, onFinish }: {
     onData: (data: DataUIPart<DataPart>) => current.current.mapDataToState(data),
     onFinish: ({ messages }) => current.current.onFinish(messages),
     onError: (error) => {
-      let message = error.message
-      try { message = JSON.parse(message).error ?? message } catch {}
-      toast.error(message.length < 240 ? message : '生成请求失败，请重试。')
+      const message = chatErrorMessage(error)
+      toast.error(message)
       if (message.includes('工作环境访问已失效')) useSandboxStore.getState().setStatus('stopped')
     },
   }))

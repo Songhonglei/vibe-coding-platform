@@ -182,6 +182,7 @@ function ProjectView({
   const [tab, setTab] = useState<WorkspaceTab>(project.files.length ? 'preview' : 'chat')
   const { compact, selected, tabId } = useWorkspaceLayout(tab)
   const [query, setQuery] = useState('')
+  const [restoring, setRestoring] = useState(false)
   const [projectList, setProjectList] = useState(false)
   const [rename, setRename] = useState(false)
   const [title, setTitle] = useState(project.name)
@@ -189,7 +190,7 @@ function ProjectView({
   const { status: chatStatus, sendMessage, clearError } = useChat({ chat })
   const { status: sandboxStatus, sandboxId, url, paths } = useSandboxStore()
   const { modelId, reasoningEffort } = useSettings()
-  const busy = saving || loading || chatStatus === 'submitted' || chatStatus === 'streaming'
+  const busy = restoring || saving || loading || chatStatus === 'submitted' || chatStatus === 'streaming'
   const livePreview = sandboxStatus === 'running' ? url : undefined
   const matching = projects.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const saveLabel = saving ? '正在保存' : project.sourceDirty ? '源码待保存' : '本机已保存'
@@ -202,11 +203,32 @@ function ProjectView({
     if (Object.keys(changes).length) void save(changes)
   }
 
-  function restartPreview() {
+  async function restartPreview() {
     if (busy) return
     clearError()
-    void sendMessage({ text: '恢复此项目的运行预览。使用已保存的源码，只安装运行所需的依赖并启动应用，不修改源码。' }, { body: { modelId, reasoningEffort } })
     setTab('preview')
+    if (project.files.length !== 1 || project.files[0].path !== 'index.html') {
+      await sendMessage({ text: '恢复此项目的运行预览。使用已保存的源码，只安装运行所需的依赖并启动应用，不修改源码。' }, { body: { modelId, reasoningEffort } })
+      return
+    }
+    setRestoring(true)
+    try {
+      const response = await fetch('/api/sandboxes/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files: project.files }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error)
+      const workspace = useSandboxStore.getState()
+      workspace.setSandboxId(result.id, result.key)
+      workspace.setUrl(result.url, crypto.randomUUID())
+      retrySave()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '无法恢复预览。')
+    } finally {
+      setRestoring(false)
+    }
   }
 
   async function download() {
@@ -277,7 +299,7 @@ function ProjectView({
       <div className="studio-body">
         <div className="studio-chat-column" hidden={compact && selected !== 'chat'}
           role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? tabId('chat') : undefined}>
-          <Chat projectId={project.id} saving={saving} hasSource={!!project.files.length} onStart={onStart} />
+          <Chat projectId={project.id} saving={saving} restoring={restoring} hasSource={!!project.files.length} onStart={onStart} />
         </div>
         <div className="studio-stage-bar">
           <WorkspaceTabs selected={selected} compact={compact} tabId={tabId} onSelect={setTab} />

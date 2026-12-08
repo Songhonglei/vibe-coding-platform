@@ -1,6 +1,7 @@
 import { type ChatUIMessage } from '@/components/chat/types'
 import {
   convertToModelMessages,
+  RetryError,
   createUIMessageStream,
   createUIMessageStreamResponse,
   stepCountIs,
@@ -13,6 +14,7 @@ import { checkBotId } from 'botid/server'
 import { tools } from '@/ai/tools'
 import prompt from './prompt.md'
 import { z } from 'zod'
+import { GatewayError } from '@ai-sdk/gateway'
 import { canAccessSandbox, isSandboxAccessConfigured } from '@/lib/sandbox-access'
 import { sourceFilesSchema } from '@/lib/project-files'
 
@@ -27,6 +29,19 @@ interface BodyData {
   messages: ChatUIMessage[]
   modelId?: string
   reasoningEffort?: 'low' | 'medium'
+}
+
+function publicChatError(error: unknown) {
+  const cause = RetryError.isInstance(error) ? error.lastError : error
+  const message = cause instanceof Error ? cause.message : ''
+  const status = GatewayError.isInstance(cause) ? cause.statusCode : undefined
+  if (status === 402 || /customer_verification_required|add a credit card|insufficient (funds|credits)/i.test(message)) {
+    return 'AI Gateway 需要完成账户验证或补充额度。请联系工作台管理员。'
+  }
+  if (status === 401 || status === 403) return 'AI Gateway 授权失败。请联系工作台管理员。'
+  if (status === 429) return '模型当前请求过多，请稍后重试。'
+  if (status === 404) return '当前模型不可用，请切换模型后重试。'
+  return '生成失败，请稍后重试。'
 }
 
 export async function POST(req: Request) {
@@ -91,14 +106,19 @@ export async function POST(req: Request) {
           abortSignal: req.signal,
           stopWhen: stepCountIs(20),
           tools: tools({ modelId, writer, sandboxId: sandbox?.id, restoreFiles: sandbox ? [] : restoreFiles }),
-          onError: (error) => {
-            console.error('Error communicating with AI')
-            console.error(error instanceof Error ? error.name : 'Gateway error')
+          onError: ({ error }) => {
+            const cause = RetryError.isInstance(error) ? error.lastError : error
+            console.error('Model request failed', {
+              modelId,
+              kind: cause instanceof Error ? cause.name : undefined,
+              status: GatewayError.isInstance(cause) ? cause.statusCode : undefined,
+            })
           },
         })
         result.consumeStream()
         writer.merge(
           result.toUIMessageStream({
+            onError: publicChatError,
             sendReasoning: true,
             sendStart: false,
             messageMetadata: () => ({
