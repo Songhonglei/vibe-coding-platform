@@ -32,6 +32,13 @@ interface BodyData {
   reasoningEffort?: 'low' | 'medium'
 }
 
+function connectionFailure(error: unknown) {
+  if (!(error instanceof Error)) return undefined
+  if (/fetch failed|network error/i.test(error.message)) return 'network'
+  if (/ByteString|invalid header|invalid character/i.test(error.message)) return 'header'
+  return undefined
+}
+
 function publicChatError(error: unknown, modelId: string) {
   const cause = RetryError.isInstance(error) ? error.lastError : error
   const message = cause instanceof Error ? cause.message : ''
@@ -39,6 +46,12 @@ function publicChatError(error: unknown, modelId: string) {
     ? cause.statusCode : undefined
   if (modelId === Models.KimiK26 && (status === 401 || status === 403)) {
     return 'Kimi API 授权失败。请检查开放平台密钥和账户区域。'
+  }
+  if (modelId === Models.KimiK26 && connectionFailure(cause) === 'header') {
+    return 'Kimi 密钥格式无效。请在 Vercel 中检查密钥是否包含多余字符。'
+  }
+  if (modelId === Models.KimiK26 && connectionFailure(cause) === 'network') {
+    return '服务器暂时无法连接 Kimi 接口，请稍后重试。'
   }
   if (modelId === Models.KimiK26 && status === 402) {
     return 'Kimi 开放平台额度不足，请检查账户余额。'
@@ -116,10 +129,16 @@ export async function POST(req: Request) {
           tools: tools({ modelId, writer, sandboxId: sandbox?.id, restoreFiles: sandbox ? [] : restoreFiles }),
           onError: ({ error }) => {
             const cause = RetryError.isInstance(error) ? error.lastError : error
+            const root = cause instanceof Error ? cause.cause : undefined
+            const code = root instanceof Error && 'code' in root && typeof root.code === 'string'
+              && /^[A-Z0-9_]{2,60}$/.test(root.code) ? root.code : undefined
             console.error('Model request failed', {
               modelId,
               kind: cause instanceof Error ? cause.name : undefined,
-              status: GatewayError.isInstance(cause) ? cause.statusCode : undefined,
+              status: GatewayError.isInstance(cause) || APICallError.isInstance(cause) ? cause.statusCode : undefined,
+              connection: connectionFailure(cause),
+              code,
+              frames: cause instanceof TypeError ? cause.stack?.split('\n').slice(1, 5) : undefined,
             })
           },
         })
