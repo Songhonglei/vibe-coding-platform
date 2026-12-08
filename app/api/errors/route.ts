@@ -1,4 +1,5 @@
 import { Models } from '@/ai/constants'
+import { defaultModelId, getModelOptions } from '@/ai/gateway'
 import { NextResponse } from 'next/server'
 import { checkBotId } from 'botid/server'
 import { generateText, Output } from 'ai'
@@ -19,15 +20,7 @@ export async function POST(req: Request) {
 
   const result = await generateText({
     system: prompt,
-    model: Models.OpenAIGPT53Codex,
-    providerOptions: {
-      openai: {
-        include: ['reasoning.encrypted_content'],
-        reasoningEffort: 'low',
-        reasoningSummary: 'auto',
-        serviceTier: 'priority',
-      },
-    },
+    ...getModelOptions(defaultModelId() === Models.KimiK26 ? Models.KimiK26 : Models.OpenAIGPT53Codex, { reasoningEffort: 'low' }),
     messages: [{ role: 'user', content: JSON.stringify(parsedBody.data) }],
     output: Output.object({ schema: resultSchema }),
   })

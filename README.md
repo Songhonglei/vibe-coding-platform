@@ -23,7 +23,7 @@ pnpm dev
 
 打开本地服务给出的地址。示例、源码浏览和 ZIP 下载无需云凭据。要启用真实生成，将 `.env.example` 复制为 `.env.local`，并配置以下项目。
 
-- `AI_GATEWAY_API_KEY`。Vercel AI Gateway 的访问凭据。
+- `AI_GATEWAY_API_KEY`。Vercel AI Gateway 的访问凭据。也可以配置 `MOONSHOT_API_KEY` 直连 Kimi K2.6。直连默认使用中国站，国际站的 Key 需要同时设置 `MOONSHOT_REGION=international`。工作台在 Kimi Key 可用时默认使用 Kimi。
 - `SANDBOX_SIGNING_SECRET`。仅供服务端使用，至少 32 字符。可用 `openssl rand -hex 32` 生成，给同一部署的各实例配置相同的值。
 - Vercel Sandbox 的认证。将本地工作台链接到你自己的 Vercel 项目，并运行 `vercel env pull`。使用 [Vercel Sandbox 认证文档](https://vercel.com/docs/sandbox/concepts/authentication) 中的方式配置 `VERCEL_OIDC_TOKEN`。拉取后请在 `.env.local` 补齐上述应用配置。
 

@@ -1,5 +1,6 @@
 import { parseAsBoolean, parseAsStringLiteral, useQueryState } from 'nuqs'
-import { DEFAULT_MODEL, SUPPORTED_MODELS } from '@/ai/constants'
+import { DEFAULT_MODEL, Models, SUPPORTED_MODELS } from '@/ai/constants'
+import { useAvailableModels } from './use-available-models'
 
 export function useSettings() {
   const [modelId] = useModelId()
@@ -9,12 +10,10 @@ export function useSettings() {
 }
 
 export function useModelId() {
-  return useQueryState(
-    'modelId',
-    parseAsStringLiteral(SUPPORTED_MODELS.map((model) => model)).withDefault(
-      DEFAULT_MODEL
-    )
-  )
+  const [selection, setModelId] = useQueryState('modelId', parseAsStringLiteral([...SUPPORTED_MODELS, Models.KimiK26]))
+  const { models } = useAvailableModels()
+  const available = selection && (!models.length || models.some(({ id }) => id === selection))
+  return [available ? selection : models[0]?.id ?? DEFAULT_MODEL, setModelId] as const
 }
 
 export function useReasoningEffort() {

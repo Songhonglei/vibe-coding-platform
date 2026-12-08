@@ -7,14 +7,15 @@ import {
   stepCountIs,
   streamText,
 } from 'ai'
-import { DEFAULT_MODEL, MODEL_NAMES, SUPPORTED_MODELS } from '@/ai/constants'
+import { MODEL_NAMES, Models } from '@/ai/constants'
 import { NextResponse } from 'next/server'
-import { getModelOptions } from '@/ai/gateway'
+import { availableModelIds, defaultModelId, getModelOptions } from '@/ai/gateway'
 import { checkBotId } from 'botid/server'
 import { tools } from '@/ai/tools'
 import prompt from './prompt.md'
 import { z } from 'zod'
 import { GatewayError } from '@ai-sdk/gateway'
+import { APICallError } from '@ai-sdk/provider'
 import { canAccessSandbox, isSandboxAccessConfigured } from '@/lib/sandbox-access'
 import { sourceFilesSchema } from '@/lib/project-files'
 
@@ -31,10 +32,17 @@ interface BodyData {
   reasoningEffort?: 'low' | 'medium'
 }
 
-function publicChatError(error: unknown) {
+function publicChatError(error: unknown, modelId: string) {
   const cause = RetryError.isInstance(error) ? error.lastError : error
   const message = cause instanceof Error ? cause.message : ''
-  const status = GatewayError.isInstance(cause) ? cause.statusCode : undefined
+  const status = GatewayError.isInstance(cause) || APICallError.isInstance(cause)
+    ? cause.statusCode : undefined
+  if (modelId === Models.KimiK26 && (status === 401 || status === 403)) {
+    return 'Kimi API 授权失败。请检查开放平台密钥和账户区域。'
+  }
+  if (modelId === Models.KimiK26 && status === 402) {
+    return 'Kimi 开放平台额度不足，请检查账户余额。'
+  }
   if (status === 402 || /customer_verification_required|add a credit card|insufficient (funds|credits)/i.test(message)) {
     return 'AI Gateway 需要完成账户验证或补充额度。请联系工作台管理员。'
   }
@@ -53,7 +61,7 @@ export async function POST(req: Request) {
   if (!parsed.success || !Array.isArray(raw?.messages) || raw.messages.length > 150) {
     return NextResponse.json({ error: '项目请求格式无效。' }, { status: 400 })
   }
-  const { messages, modelId = DEFAULT_MODEL, reasoningEffort } = raw as BodyData
+  const { messages, modelId = defaultModelId(), reasoningEffort } = raw as BodyData
   const { sandbox, restoreFiles = [] } = parsed.data
   if (sandbox && !canAccessSandbox(sandbox.id, sandbox.key)) {
     return NextResponse.json({ error: '工作环境访问已失效，请恢复项目后重试。' }, { status: 403 })
@@ -68,7 +76,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Bot detected` }, { status: 403 })
   }
 
-  if (!SUPPORTED_MODELS.includes(modelId)) {
+  if (!availableModelIds().includes(modelId)) {
     return NextResponse.json(
       { error: `Model ${modelId} not found.` },
       { status: 400 }
@@ -118,7 +126,7 @@ export async function POST(req: Request) {
         result.consumeStream()
         writer.merge(
           result.toUIMessageStream({
-            onError: publicChatError,
+            onError: (error) => publicChatError(error, modelId),
             sendReasoning: true,
             sendStart: false,
             messageMetadata: () => ({

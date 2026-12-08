@@ -5,6 +5,7 @@ export enum Models {
   AnthropicClaudeSonnet46 = 'anthropic/claude-sonnet-4.6',
   OpenAIGPT53Codex = 'openai/gpt-5.3-codex',
   XaiGrok41Reasoning = 'xai/grok-4.1-fast-reasoning',
+  KimiK26 = 'moonshotai/kimi-k2.6',
 }
 
 export const DEFAULT_MODEL = Models.AnthropicClaudeOpus46
@@ -21,6 +22,7 @@ export const MODEL_NAMES: Record<string, string> = {
   [Models.AnthropicClaudeSonnet46]: 'Claude Sonnet 4.6',
   [Models.OpenAIGPT53Codex]: 'GPT-5.3 Codex',
   [Models.XaiGrok41Reasoning]: 'Grok 4.1 Reasoning',
+  [Models.KimiK26]: 'Kimi K2.6',
 }
 
 export const TEST_PROMPTS = [

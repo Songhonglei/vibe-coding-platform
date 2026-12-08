@@ -1,10 +1,11 @@
-import { MODEL_NAMES, SUPPORTED_MODELS } from '@/ai/constants'
+import { MODEL_NAMES } from '@/ai/constants'
+import { availableModelIds } from '@/ai/gateway'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
   return NextResponse.json(
     {
-      models: SUPPORTED_MODELS.map((id) => ({
+      models: availableModelIds().map((id) => ({
         id,
         name: MODEL_NAMES[id] ?? id,
       })),
