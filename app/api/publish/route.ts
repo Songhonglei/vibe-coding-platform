@@ -112,9 +112,19 @@ export async function POST(request: Request) {
     return Response.json({ error: '项目名称、部署选项或源码不符合要求。' }, { status: 400 })
   }
   const { files, name, teamId, target, framework } = data.data
+  const deploymentFiles = files.map(({ path, data }) => ({ file: path, data, encoding: 'base64' }))
+  const hasVercelConfig = files.some(({ path }) => ['vercel.json', 'vercel.ts', 'now.json'].includes(path))
+  if (framework === 'static' && !hasVercelConfig) {
+    // A null framework in the API request can inherit the target project's preset.
+    deploymentFiles.push({
+      file: 'vercel.json',
+      data: Buffer.from('{"framework":null}').toString('base64'),
+      encoding: 'base64',
+    })
+  }
   return vercelRequest(request, '/v13/deployments', target, teamId, {
     name,
-    files: files.map(({ path, data }) => ({ file: path, data, encoding: 'base64' })),
+    files: deploymentFiles,
     projectSettings: { framework: framework === 'static' ? null : framework },
     ...(target === 'production' ? { target } : {}),
   })
