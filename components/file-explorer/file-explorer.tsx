@@ -83,20 +83,20 @@ export const FileExplorer = memo(function FileExplorer({
     <Panel className={className}>
       <PanelHeader>
         <FileIcon className="w-4 mr-2" />
-        <span className="font-mono uppercase font-semibold">
+        <span className="font-semibold">
           项目文件
         </span>
         {selected && !disabled && (
-          <span className="ml-auto text-gray-500">{selected.path}</span>
+          <span className="ml-auto min-w-0 truncate pl-3 text-muted-foreground">{selected.path}</span>
         )}
       </PanelHeader>
 
-      <div className="flex text-sm h-[calc(100%-2rem-1px)]">
+      <div className="flex min-h-0 flex-1 text-sm">
         <ScrollArea className="w-[35%] min-w-[96px] max-w-[235px] border-r border-primary/18 flex-shrink-0">
           <div>{renderFileTree(fs)}</div>
           {!paths.length && <p className="p-3 text-sm text-muted-foreground">暂无源码</p>}
         </ScrollArea>
-        {showFile && selected && (
+        {showFile && selected ? (
           <ScrollArea className="min-w-0 flex-1">
             <FileContent
               sandboxId={sandboxId}
@@ -105,7 +105,7 @@ export const FileExplorer = memo(function FileExplorer({
             />
             <ScrollBar orientation="horizontal" />
           </ScrollArea>
-        )}
+        ) : <p className="p-4 text-muted-foreground">{paths.length ? '选择一份文件查看源码。' : '生成应用后可在这里查看文件。'}</p>}
       </div>
     </Panel>
   )
@@ -138,9 +138,11 @@ const FileTreeNode = memo(function FileTreeNode({
   return (
     <div>
       <button type="button"
+        aria-expanded={node.type === 'folder' ? node.expanded : undefined}
+        aria-pressed={node.type === 'file' ? selected?.path === node.path : undefined}
         className={cn(
-          `flex w-full items-center py-0.5 px-1 hover:bg-gray-100 cursor-pointer`,
-          { 'bg-gray-200/80': selected?.path === node.path }
+          'flex min-h-8 w-full items-center px-1 hover:bg-accent cursor-pointer',
+          { 'bg-accent text-primary': selected?.path === node.path }
         )}
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
         onClick={handleClick}

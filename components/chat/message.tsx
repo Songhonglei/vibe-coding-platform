@@ -35,12 +35,12 @@ export const Message = memo(function Message({ message }: Props) {
     >
       <div
         className={cn({
-          'mr-20': message.role === 'assistant',
-          'ml-20': message.role === 'user',
+          'studio-message-assistant': message.role === 'assistant',
+          'studio-message-user': message.role === 'user',
         })}
       >
         {/* Message Header */}
-        <div className="flex items-center gap-2 text-sm font-medium font-mono text-primary mb-1.5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-primary mb-1.5">
           {message.role === 'user' ? (
             <>
               <UserIcon className="ml-auto w-4" />

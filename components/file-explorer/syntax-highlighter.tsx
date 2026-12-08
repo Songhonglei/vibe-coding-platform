@@ -1,12 +1,12 @@
 import Prism from 'react-syntax-highlighter'
-import grayscale from 'react-syntax-highlighter/dist/esm/styles/hljs/grayscale'
+import a11yDark from 'react-syntax-highlighter/dist/esm/styles/hljs/a11y-dark'
 
 export function SyntaxHighlighter(props: { path: string; code: string }) {
   const lang = detectLanguageFromFilename(props.path)
   return (
     <Prism
       language={lang ?? 'javascript'}
-      style={grayscale}
+      style={a11yDark}
       showLineNumbers
       showInlineLineNumbers
       customStyle={{

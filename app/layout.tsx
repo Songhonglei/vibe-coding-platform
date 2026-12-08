@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="antialiased">
+      <body className="dark antialiased">
         <Suspense fallback={null}><NuqsAdapter>{children}</NuqsAdapter></Suspense>
         <Toaster />
       </body>

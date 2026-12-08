@@ -1,8 +1,7 @@
 'use client'
 
 import {
-  Archive, ChevronDown, Code2, Download, ExternalLink, FileCode2, FolderOpen, Globe2, HardDrive,
-  Pencil, Plus, Radio, Terminal, type LucideIcon,
+  Check, ChevronDown, CloudOff, Download, FolderOpen, Loader2, Pencil, Plus, Search, Workflow,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useChat } from '@ai-sdk/react'
@@ -24,12 +23,9 @@ import { readSourceSnapshot } from '@/lib/sandbox-client'
 import { newProject, readProjects, saveProject, type Project, type ProjectChanges, type WorkspaceMessage } from '@/lib/workspace-data'
 import { Publish } from './publish'
 
-type Tab = 'chat' | 'preview' | 'source' | 'logs'
-const tabs: { id: Exclude<Tab, 'chat'>; label: string; icon: LucideIcon }[] = [
-  { id: 'preview', label: '预览', icon: Globe2 },
-  { id: 'source', label: '源码', icon: Code2 },
-  { id: 'logs', label: '日志', icon: Terminal },
-]
+import { PreviewPane } from './preview-pane'
+import { WorkspaceTabs, useWorkspaceLayout, type WorkspaceTab } from './workspace-tabs'
+
 const ACTIVE_PROJECT = 'vibe-active-project'
 
 export function Studio() {
@@ -56,11 +52,13 @@ export function Studio() {
     async function load() {
       try {
         const list = await readProjects()
-        const remembered = localStorage.getItem(ACTIVE_PROJECT)
-        const project = list.find(({ id }) => id === remembered) ?? list[0]
+        let remembered: string | null = null
+        try { remembered = localStorage.getItem(ACTIVE_PROJECT) } catch {}
         if (canceled) return
-        setProjects(list)
-        if (project) openProject(project)
+        const project = list.find(({ id }) => id === remembered) ?? list[0] ?? await saveProject(newProject())
+        if (canceled) return
+        setProjects(list.length ? list : [project])
+        openProject(project)
       } catch {
         if (!canceled) setLoadError('无法打开浏览器的项目存储。请允许本站存储数据后重试。')
       } finally {
@@ -91,24 +89,18 @@ export function Studio() {
     <ProjectSession key={project.id} project={project} projects={projects} record={record}
       openProject={openProject} onCreate={create} loading={loading} />
   ) : (
-    <main className="studio-home">
-      <Brand />
-      <div className="studio-onboarding">
-        <div className="studio-home-icon"><Globe2 size={30} /></div>
-        <h1>从一句想法，<br />到一个能打开的应用。</h1>
-        <p>用对话生成网页，预览每一次修改。源码保存在当前浏览器，可随时下载。</p>
-        {loadError && <p className="studio-error" role="alert">{loadError}</p>}
-        <div className="studio-home-actions">
-          <button className="studio-button studio-primary" type="button" onClick={() => create()} disabled={loading || !!loadError}><Plus size={17} /> 新建项目</button>
-          <button className="studio-button" type="button" onClick={() => create(true)} disabled={loading || !!loadError}><FolderOpen size={17} /> 打开示例</button>
-        </div>
+    <main className="studio">
+      <header className="studio-topbar"><Brand /></header>
+      <div className="studio-start-state" role={loadError ? 'alert' : 'status'}>
+        {loadError ? <><CloudOff size={23} /><p>{loadError}</p><button className="studio-button" type="button" onClick={() => window.location.reload()}>重试</button></>
+          : <><Loader2 size={20} className="animate-spin" /><p>正在打开工作台</p></>}
       </div>
     </main>
   )
 }
 
 function Brand() {
-  return <div className="studio-brand"><span><Code2 size={19} strokeWidth={2.4} /></span><b>Vibe 工作台</b></div>
+  return <div className="studio-brand"><span><Workflow size={20} strokeWidth={2.25} aria-hidden="true" /></span><b>Vibe</b><small>工作台</small></div>
 }
 
 type SessionProps = {
@@ -187,7 +179,9 @@ function ProjectView({
   save: (changes: ProjectChanges) => Promise<boolean>
   retrySave: () => void
 }) {
-  const [tab, setTab] = useState<Tab>(project.files.length ? 'preview' : 'chat')
+  const [tab, setTab] = useState<WorkspaceTab>(project.files.length ? 'preview' : 'chat')
+  const { compact, selected, tabId } = useWorkspaceLayout(tab)
+  const [query, setQuery] = useState('')
   const [projectList, setProjectList] = useState(false)
   const [rename, setRename] = useState(false)
   const [title, setTitle] = useState(project.name)
@@ -197,6 +191,8 @@ function ProjectView({
   const { modelId, reasoningEffort } = useSettings()
   const busy = saving || loading || chatStatus === 'submitted' || chatStatus === 'streaming'
   const livePreview = sandboxStatus === 'running' ? url : undefined
+  const matching = projects.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const saveLabel = saving ? '正在保存' : project.sourceDirty ? '源码待保存' : '本机已保存'
   const savedPreview = !livePreview ? getStaticPreview(project.files) : undefined
 
   function onStart(prompt: string) {
@@ -238,14 +234,16 @@ function ProjectView({
       <header className="studio-topbar">
         <Brand />
         <div className="studio-projectbar">
-          <Dialog open={projectList} onOpenChange={setProjectList}>
+          <Dialog open={projectList} onOpenChange={(open) => { setProjectList(open); if (open) setQuery('') }}>
             <DialogTrigger asChild>
               <button className="studio-button studio-project-label" type="button" disabled={busy}><FolderOpen size={16} /><span>{project.name}</span><ChevronDown size={14} /></button>
             </DialogTrigger>
             <DialogContent className="studio-dialog">
               <DialogHeader><DialogTitle>我的项目</DialogTitle><DialogDescription>打开保存在当前浏览器的项目。</DialogDescription></DialogHeader>
+              <label className="studio-search"><Search size={16} /><input type="search" aria-label="搜索项目" placeholder="搜索项目" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
               <div className="studio-project-list">
-                {projects.map((item) => <button type="button" key={item.id} aria-current={item.id === project.id} onClick={() => {
+                {!matching.length && <p>没有符合条件的项目。</p>}
+                {matching.map((item) => <button type="button" key={item.id} aria-current={item.id === project.id} onClick={() => {
                   setProjectList(false)
                   if (item.id !== project.id) openProject(item)
                 }}><FolderOpen size={17} /><span>{item.name}</span><small>{item.files.length} 个文件</small></button>)}
@@ -263,9 +261,10 @@ function ProjectView({
               </form>
             </DialogContent>
           </Dialog>
+          <button className="studio-icon-button studio-new-project" type="button" aria-label="新建项目" title="新建项目" disabled={busy} onClick={() => onCreate()}><Plus size={18} /></button>
         </div>
         <div className="studio-toolbar">
-          <span className="studio-save-status" aria-live="polite"><HardDrive size={14} /> {saving ? '正在保存' : project.sourceDirty ? '有未保存的源码' : '保存到此浏览器'}</span>
+          <span className="studio-save-status" title={saveLabel} role="status">{saving ? <Loader2 size={15} className="animate-spin" /> : project.sourceDirty ? <CloudOff size={15} /> : <Check size={15} />}<span>{saveLabel}</span></span>
           <button className="studio-button studio-download" type="button" onClick={download} disabled={!project.files.length || busy} aria-label={project.sourceDirty ? '下载已保存版本' : '下载源码'}><Download size={16} /><span>下载 ZIP</span></button>
           <Publish project={project} disabled={!project.files.length || busy} onDownload={download} onDeployment={(deployment) => void save({ deployment })} />
         </div>
@@ -275,36 +274,24 @@ function ProjectView({
         {sandboxStatus === 'running' && saveError && <button type="button" onClick={retrySave} disabled={busy}>重试保存</button>}
         {sandboxStatus === 'stopped' && <button type="button" onClick={restartPreview} disabled={busy}>恢复预览</button>}
       </div>}
-      <div className="studio-mobile-tabs">
-        <button type="button" aria-pressed={tab === 'chat'} onClick={() => setTab('chat')}>对话</button>
-        {tabs.map(({ id, label }) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
-      </div>
       <div className="studio-body">
-        <div className="studio-chat-column" data-mobile-visible={tab === 'chat'}>
-          <Chat saving={saving} hasSource={!!project.files.length} onStart={(prompt) => { onStart(prompt); setTab('chat') }} />
+        <div className="studio-chat-column" hidden={compact && selected !== 'chat'}
+          role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? tabId('chat') : undefined}>
+          <Chat projectId={project.id} saving={saving} hasSource={!!project.files.length} onStart={onStart} />
         </div>
-        <section className="studio-stage" data-mobile-visible={tab !== 'chat'} aria-label="项目工作区">
-          <div className="studio-stage-bar">
-            <nav aria-label="项目输出">{tabs.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={tab === id || (tab === 'chat' && id === 'preview')} onClick={() => setTab(id)}><Icon size={15} /> {label}</button>)}</nav>
-            {livePreview && <a href={livePreview} className="studio-preview-link" target="_blank" rel="noreferrer"><Radio size={14} /> 在新窗口打开 <ExternalLink size={12} /></a>}
-            {!livePreview && savedPreview && <button type="button" className="studio-preview-link" disabled={busy} onClick={restartPreview}><Globe2 size={14} /> 在沙箱运行</button>}
+        <div className="studio-stage-bar">
+          <WorkspaceTabs selected={selected} compact={compact} tabId={tabId} onSelect={setTab} />
+        </div>
+        <section className="studio-stage" aria-label="项目输出" hidden={selected === 'chat'}>
+          <div className="studio-stage-content" role="tabpanel" aria-labelledby={tabId('preview')} hidden={selected !== 'preview'}>
+            {selected === 'preview' && <PreviewPane live={livePreview} saved={savedPreview} hasFiles={!!project.files.length}
+              busy={busy} onRestore={restartPreview} onExample={() => onCreate(true)} />}
           </div>
-          {tab === 'preview' && !livePreview && savedPreview && <button type="button" className="studio-mobile-preview" disabled={busy} onClick={restartPreview}><Globe2 size={14} /> 在沙箱运行</button>}
-          <div className="studio-stage-content">
-            {tab === 'preview' || tab === 'chat' ? (
-              <div className="studio-preview">
-                {livePreview ? <iframe src={livePreview} title="应用预览" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" referrerPolicy="no-referrer" />
-                  : savedPreview ? <iframe srcDoc={savedPreview} title="已保存的静态预览" sandbox="" referrerPolicy="no-referrer" />
-                    : <div className="studio-preview-empty">
-                      <div><Archive size={28} strokeWidth={1.45} /></div>
-                      <h2>{project.files.length ? '打开上次保存的项目' : '应用预览会在这里打开'}</h2>
-                      <p>{project.files.length ? '启动新的临时沙箱，加载已保存的源码。' : '发送一条需求，或打开示例项目看看效果。'}</p>
-                      {project.files.length > 0 && <button type="button" className="studio-button" disabled={busy} onClick={restartPreview}><Globe2 size={15} /> 恢复预览</button>}
-                      {!project.files.length && <button type="button" className="studio-button" disabled={busy} onClick={() => onCreate(true)}><FileCode2 size={15} /> 打开示例</button>}
-                    </div>}
-              </div>
-            ) : tab === 'source' ? <FileExplorer className="min-h-0 flex-1" paths={sandboxStatus === 'running' ? paths : project.files.map(({ path }) => path)} sandboxId={sandboxStatus === 'running' ? sandboxId : undefined} savedFiles={project.files} />
-              : <Logs className="min-h-0 flex-1" />}
+          <div className="studio-stage-content" role="tabpanel" aria-labelledby={tabId('source')} hidden={selected !== 'source'}>
+            {selected === 'source' && <FileExplorer className="min-h-0 flex-1" paths={sandboxStatus === 'running' ? paths : project.files.map(({ path }) => path)} sandboxId={sandboxStatus === 'running' ? sandboxId : undefined} savedFiles={project.files} />}
+          </div>
+          <div className="studio-stage-content" role="tabpanel" aria-labelledby={tabId('logs')} hidden={selected !== 'logs'} tabIndex={selected === 'logs' ? 0 : undefined}>
+            {selected === 'logs' && <Logs className="min-h-0 flex-1" />}
           </div>
         </section>
       </div>
