@@ -10,6 +10,7 @@ import {
   SAFE_ENV_NAMES, sourceFilesSchema,
 } from '../lib/project-files.ts'
 import { collectSource } from '../lib/sandbox-snapshot.ts'
+import { previewProjectId } from '../lib/vercel-preview-target.ts'
 
 test('sandbox access keys are scoped to one sandbox and expire', () => {
   process.env.SANDBOX_SIGNING_SECRET = 'temporary-test-key-with-at-least-32-characters'
@@ -71,4 +72,14 @@ test('sandbox snapshot captures binary source and deletions while excluding gene
   assert.equal(JSON.parse(readFileSync(join(cwd, second.name))).some(({ path }) => path === 'index.html'), false)
   writeFileSync(join(cwd, 'oversize.bin'), Buffer.alloc(MAX_SOURCE_BYTES + 1))
   assert.equal(snapshot('too-large').status, 42)
+})
+
+
+test('preview deployments require a ready production baseline on the requested Vercel project', () => {
+  const id = 'prj_example'
+  const deployment = { id: 'dpl_example', readyState: 'READY' }
+  assert.equal(previewProjectId({ id, targets: {} }), undefined)
+  assert.equal(previewProjectId({ id, targets: { preview: deployment } }), undefined)
+  assert.equal(previewProjectId({ id, targets: { production: { ...deployment, readyState: 'ERROR' } } }), undefined)
+  assert.equal(previewProjectId({ id, targets: { production: deployment } }), id)
 })

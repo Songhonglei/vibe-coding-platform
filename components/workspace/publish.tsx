@@ -142,7 +142,9 @@ export function Publish({ project, disabled, onDownload, onDeployment }: {
           <p className="studio-helper">令牌仅在此发布窗口使用。<a href="https://vercel.com/account/tokens" target="_blank" rel="noreferrer">创建令牌</a></p>
           <button type="button" className="studio-text-button" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>团队设置</button>
           {advanced && <label>Vercel 团队 ID（可选）<input value={teamId} onChange={(e) => setTeamId(e.target.value)} placeholder="team_…" /></label>}
-          {target === 'production' && <p className="studio-helper">这会更新所选 Vercel 项目的生产环境。</p>}
+          <p className="studio-helper">{target === 'production'
+            ? '这会更新所选 Vercel 项目的生产环境。'
+            : '预览需要一个已有生产部署的 Vercel 项目。新项目可先下载 ZIP。'}</p>
           {project.sourceDirty && <p className="studio-helper">请先保存最新源码，再发起部署。</p>}
           {error && <p className="studio-error" role="alert">{error}</p>}
           <button type="submit" className="studio-button studio-primary" disabled={submitting || !!project.sourceDirty}>

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isSameOrigin } from '@/lib/sandbox-access'
 import { sourceFilesSchema } from '@/lib/project-files'
 import type { Deployment } from '@/lib/workspace-data'
+import { previewProjectId } from '@/lib/vercel-preview-target'
 
 const nameSchema = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/)
 const teamSchema = z.string().regex(/^team_[A-Za-z0-9]+$/).optional()
@@ -22,6 +23,7 @@ const providerSchema = z.object({
   inspectorUrl: z.string().optional(),
   readyState: z.string().optional(),
   errorMessage: z.string().optional(),
+  target: z.string().nullable().optional(),
 })
 
 function secureUrl(value: string | undefined, domain: string) {
@@ -33,28 +35,47 @@ function secureUrl(value: string | undefined, domain: string) {
   } catch {}
 }
 
+const previewUnavailable = '请选择一个已有就绪生产部署的 Vercel 项目。Vercel 可能会把空项目的首次部署发布到生产环境。'
+
+function vercelFetch(path: string, authorization: string, teamId?: string, body?: object) {
+  const url = new URL(path, 'https://api.vercel.com')
+  if (teamId) url.searchParams.set('teamId', teamId)
+  return fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
+  })
+}
+
 async function vercelRequest(
   request: Request,
   path: string,
   target: Deployment['target'],
   teamId?: string,
-  body?: object,
+  body?: { name: string; [key: string]: unknown },
 ) {
   const authorization = request.headers.get('authorization')
   if (!isSameOrigin(request) || !authorization || !/^Bearer [A-Za-z0-9._-]{10,512}$/.test(authorization)) {
     return Response.json({ error: '请输入有效的 Vercel 访问令牌。' }, { status: 401 })
   }
-  const url = new URL(path, 'https://api.vercel.com')
-  if (teamId) url.searchParams.set('teamId', teamId)
   try {
-    const response = await fetch(url, {
-      method: body ? 'POST' : 'GET',
-      headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-      body: body && JSON.stringify(body),
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(20000),
-    })
+    let deploymentBody = body
+    if (body && target === 'preview') {
+      const project = await vercelFetch(`/v9/projects/${encodeURIComponent(body.name)}`, authorization, teamId)
+      if (project.status === 404) return Response.json({ error: previewUnavailable }, { status: 409 })
+      if (!project.ok) {
+        return Response.json({ error: '无法确认预览目标。请检查 Vercel 令牌、团队和项目名称。' }, {
+          status: project.status === 401 || project.status === 403 ? project.status : 502,
+        })
+      }
+      const id = previewProjectId(await project.json())
+      if (!id) return Response.json({ error: previewUnavailable }, { status: 409 })
+      deploymentBody = { ...body, project: id }
+    }
+    const response = await vercelFetch(path, authorization, teamId, deploymentBody)
     const result = await response.json().catch(() => null)
     if (!response.ok) {
       const upstream = typeof result?.error?.message === 'string'
@@ -65,6 +86,9 @@ async function vercelRequest(
       })
     }
     const data = providerSchema.parse(result)
+    if (data.target !== undefined && (data.target ?? 'preview') !== target) {
+      return Response.json({ error: 'Vercel 返回的部署环境与所选环境不一致，请在 Vercel 控制台核对。' }, { status: 409 })
+    }
     const id = data.id ?? data.uid
     if (!id) throw new Error('Missing deployment ID.')
     const deployment: Deployment = {
