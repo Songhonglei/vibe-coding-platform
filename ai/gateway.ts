@@ -2,7 +2,7 @@ import { createGatewayProvider } from '@ai-sdk/gateway'
 import { createMoonshotAI } from '@ai-sdk/moonshotai'
 import { DEFAULT_MODEL, Models, SUPPORTED_MODELS } from './constants'
 import type { JSONValue } from 'ai'
-import type { OpenAIResponsesProviderOptions } from '@ai-sdk/openai'
+import { createOpenAI, type OpenAIResponsesProviderOptions } from '@ai-sdk/openai'
 import type { LanguageModelV3 } from '@ai-sdk/provider'
 
 const gateway = createGatewayProvider({
@@ -10,9 +10,9 @@ const gateway = createGatewayProvider({
 })
 
 export function availableModelIds() {
-  return process.env.MOONSHOT_API_KEY?.trim()
-    ? [Models.KimiK26, ...SUPPORTED_MODELS]
-    : SUPPORTED_MODELS
+  if (!process.env.MOONSHOT_API_KEY?.trim()) return SUPPORTED_MODELS
+  const kimiModel = process.env.MOONSHOT_PRODUCT === 'code' ? Models.KimiCode : Models.KimiK26
+  return [kimiModel, ...SUPPORTED_MODELS]
 }
 
 export function defaultModelId() {
@@ -29,6 +29,26 @@ export function getModelOptions(
   modelId: string,
   options?: { reasoningEffort?: 'low' | 'medium' | 'high' }
 ): ModelOptions {
+  if (modelId === Models.KimiCode) {
+    const kimiCode = createOpenAI({
+      apiKey: process.env.MOONSHOT_API_KEY?.trim(),
+      baseURL: process.env.MOONSHOT_REGION === 'international'
+        ? 'https://api.kimi.ai/coding/v1'
+        : 'https://api.kimi.com/coding/v1',
+      headers: { 'User-Agent': 'vibe-coding-platform' },
+    })
+    return {
+      model: kimiCode.responses('kimi-for-coding'),
+      providerOptions: {
+        openai: {
+          forceReasoning: true,
+          reasoningEffort: options?.reasoningEffort === 'high' ? 'high' : 'low',
+          store: false,
+        } satisfies OpenAIResponsesProviderOptions,
+      },
+    }
+  }
+
   if (modelId === Models.KimiK26) {
     const baseURL = process.env.MOONSHOT_REGION === 'international'
       ? 'https://api.moonshot.ai/v1'

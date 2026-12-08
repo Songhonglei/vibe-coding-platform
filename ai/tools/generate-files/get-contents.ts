@@ -1,7 +1,7 @@
 import { streamText, Output, type ModelMessage } from 'ai'
 import { getModelOptions } from '@/ai/gateway'
 import { Deferred } from '@/lib/deferred'
-import { Models } from '@/ai/constants'
+import { isKimiModel } from '@/ai/constants'
 import z from 'zod/v3'
 
 export type File = z.infer<typeof fileSchema>
@@ -38,7 +38,7 @@ export async function* getContents(
   const deferred = new Deferred<void>()
   const result = streamText({
     ...getModelOptions(params.modelId, { reasoningEffort: 'low' }),
-    maxOutputTokens: params.modelId === Models.KimiK26 ? 16_384 : 64_000,
+    maxOutputTokens: isKimiModel(params.modelId) ? 16_384 : 64_000,
     system:
       'You are a file content generator. You must generate files based on the conversation history and the provided paths. NEVER generate lock files (pnpm-lock.yaml, package-lock.json, yarn.lock) - these are automatically created by package managers.',
     messages: [

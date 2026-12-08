@@ -1,4 +1,4 @@
-import { Models } from '@/ai/constants'
+import { isKimiModel, Models } from '@/ai/constants'
 import { defaultModelId, getModelOptions } from '@/ai/gateway'
 import { NextResponse } from 'next/server'
 import { checkBotId } from 'botid/server'
@@ -18,9 +18,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Invalid request` }, { status: 400 })
   }
 
+  const modelId = defaultModelId()
   const result = await generateText({
     system: prompt,
-    ...getModelOptions(defaultModelId() === Models.KimiK26 ? Models.KimiK26 : Models.OpenAIGPT53Codex, { reasoningEffort: 'low' }),
+    ...getModelOptions(isKimiModel(modelId) ? modelId : Models.OpenAIGPT53Codex, { reasoningEffort: 'low' }),
     messages: [{ role: 'user', content: JSON.stringify(parsedBody.data) }],
     output: Output.object({ schema: resultSchema }),
   })

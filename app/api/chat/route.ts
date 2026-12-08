@@ -7,7 +7,7 @@ import {
   stepCountIs,
   streamText,
 } from 'ai'
-import { MODEL_NAMES, Models } from '@/ai/constants'
+import { isKimiModel, MODEL_NAMES, Models } from '@/ai/constants'
 import { NextResponse } from 'next/server'
 import { availableModelIds, defaultModelId, getModelOptions } from '@/ai/gateway'
 import { checkBotId } from 'botid/server'
@@ -44,17 +44,19 @@ function publicChatError(error: unknown, modelId: string) {
   const message = cause instanceof Error ? cause.message : ''
   const status = GatewayError.isInstance(cause) || APICallError.isInstance(cause)
     ? cause.statusCode : undefined
-  if (modelId === Models.KimiK26 && (status === 401 || status === 403)) {
-    return 'Kimi API 授权失败。请检查开放平台密钥和账户区域。'
+  if (isKimiModel(modelId) && (status === 401 || status === 403)) {
+    return modelId === Models.KimiCode
+      ? 'Kimi Code API 授权失败。请检查会员权益、密钥和账户区域。'
+      : 'Kimi API 授权失败。请检查开放平台密钥和账户区域。'
   }
-  if (modelId === Models.KimiK26 && connectionFailure(cause) === 'header') {
+  if (isKimiModel(modelId) && connectionFailure(cause) === 'header') {
     return 'Kimi 密钥格式无效。请在 Vercel 中检查密钥是否包含多余字符。'
   }
-  if (modelId === Models.KimiK26 && connectionFailure(cause) === 'network') {
+  if (isKimiModel(modelId) && connectionFailure(cause) === 'network') {
     return '服务器暂时无法连接 Kimi 接口，请稍后重试。'
   }
-  if (modelId === Models.KimiK26 && status === 402) {
-    return 'Kimi 开放平台额度不足，请检查账户余额。'
+  if (isKimiModel(modelId) && status === 402) {
+    return 'Kimi API 额度不足，请检查账户权益或余额。'
   }
   if (status === 402 || /customer_verification_required|add a credit card|insufficient (funds|credits)/i.test(message)) {
     return 'AI Gateway 需要完成账户验证或补充额度。请联系工作台管理员。'
