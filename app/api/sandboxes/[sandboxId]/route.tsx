@@ -1,31 +1,23 @@
-import { APIError } from '@vercel/sandbox/dist/api-client/api-error'
+import { hasSandboxAccess } from '@/lib/sandbox-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { Sandbox } from '@vercel/sandbox'
+import { APIError } from '@vercel/sandbox/dist/api-client/api-error'
 
-/**
- * We must change the SDK to add data to the instance and then
- * use it to retrieve the status of the Sandbox.
- */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ sandboxId: string }> }
 ) {
   const { sandboxId } = await params
+  if (!hasSandboxAccess(request, sandboxId)) {
+    return NextResponse.json({ error: 'Sandbox access expired.' }, { status: 403 })
+  }
   try {
     const sandbox = await Sandbox.get({ sandboxId })
-    await sandbox.runCommand({
-      cmd: 'echo',
-      args: ['Sandbox status check'],
-    })
-    return NextResponse.json({ status: 'running' })
+    return NextResponse.json({ status: sandbox.status })
   } catch (error) {
-    if (
-      error instanceof APIError &&
-      error.json.error.code === 'sandbox_stopped'
-    ) {
+    if (error instanceof APIError && [404, 410].includes(error.response.status)) {
       return NextResponse.json({ status: 'stopped' })
-    } else {
-      throw error
     }
+    return NextResponse.json({ error: 'Sandbox status unavailable.' }, { status: 502 })
   }
 }

@@ -1,49 +1,41 @@
-# Vibe Coding Platform
+# Vibe 工作台
 
-An end-to-end coding platform where users enter text prompts and an AI agent generates full-stack applications in a sandboxed environment with live preview, file explorer, and command logs.
+在浏览器里描述想做的应用，查看生成结果，再用对话修改。工作台源自 Vercel 的 [Vibe Coding Platform 示例](https://vercel.com/templates/next.js/vibe-coding-platform)。
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?demo-description=A+full-stack+coding+platform+built+with+Vercel%27s+AI+Cloud%2C+AI+SDK%2C+and+Next.js.&demo-image=https%3A%2F%2Fassets.vercel.com%2Fimage%2Fupload%2Fv1754588832%2FOSSvibecodingplatform%2Fscreenshot.png&demo-title=Vibe+Coding+Platform&demo-url=https%3A%2F%2Fvercel.fyi%2Fvibes&project-name=Vibe+Coding+Platform&repository-name=vibe-coding-platform&repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fexamples%2Ftree%2Fmain%2Fapps%2Fvibe-coding-platform&from=vibe-coding-platform-app)
+## 使用流程
 
-## Features
+1. 新建项目并发送需求，或先打开内置静态示例。
+2. 在预览、源码和日志之间切换。每轮生成结束后，工作台自动保存对话和源码。
+3. 刷新页面后可从「我的项目」重新打开。动态应用需要通过「恢复预览」启动新的临时沙箱。
+4. 下载 ZIP，把源码带到支持相应框架的主机。也可以在「发布」中用自己的 Vercel 访问令牌创建部署。Vercel 集成支持静态 HTML、Next.js 和 Vite。预览部署是默认选项。
 
-- Multi-model support via AI Gateway (Claude, GPT, Grok)
-- Secure code execution with Vercel Sandbox
-- Real-time live preview of generated apps
-- File explorer for browsing project files
-- Command logs and error monitoring
-- One-click deploy to Vercel
+项目保存在当前浏览器的 IndexedDB 中。清除站点数据、切换浏览器或换设备时，需要提前下载 ZIP。源码快照最多包含 300 个文件、2 MiB 原始内容。它会保留二进制资源并跳过符号链接、依赖目录、构建产物、私钥文件以及常见的环境变量文件。数据库数据、运行中进程和沙箱之外的文件需要单独保存。Vercel 令牌只在发布窗口中使用，关闭窗口时清除。
 
-## Tech Stack
+## 本地运行
 
-- [Next.js](https://nextjs.org) with Turbopack
-- [AI SDK](https://ai-sdk.dev) v6
-- [Vercel AI Gateway](https://vercel.com/docs/ai-gateway)
-- [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox)
-- [Tailwind CSS](https://tailwindcss.com)
-- [shadcn/ui](https://ui.shadcn.com)
+使用 Node.js 22.13+（22.x）与项目指定的 pnpm 版本。
 
-## Getting Started
-
-### Run Locally
-
-```bash
-pnpm install
+```sh
+corepack enable
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+打开本地服务给出的地址。示例、源码浏览和 ZIP 下载无需云凭据。要启用真实生成，将 `.env.example` 复制为 `.env.local`，并配置以下项目。
 
-## Supported Models
+- `AI_GATEWAY_API_KEY`。Vercel AI Gateway 的访问凭据。
+- `SANDBOX_SIGNING_SECRET`。仅供服务端使用，至少 32 字符。可用 `openssl rand -hex 32` 生成，给同一部署的各实例配置相同的值。
+- Vercel Sandbox 的认证。将本地工作台链接到你自己的 Vercel 项目，并运行 `vercel env pull`。使用 [Vercel Sandbox 认证文档](https://vercel.com/docs/sandbox/concepts/authentication) 中的方式配置 `VERCEL_OIDC_TOKEN`。拉取后请在 `.env.local` 补齐上述应用配置。
 
-- Claude Opus 4.6
-- Claude Sonnet 4.6
-- GPT-5.3 Codex
-- Grok 4.1 Reasoning
-
-## Deploy
-
-Click the deploy button above or run:
-
-```bash
-vc deploy
+```sh
+pnpm lint
+pnpm type-check
+pnpm test
+pnpm build
 ```
+
+## 部署工作台
+
+从本仓库在 Vercel 创建项目，配置 AI Gateway、Sandbox 和服务端签名密钥，再部署。工作台的配置与用户生成的应用各自独立。生成的应用需要环境变量时，在目标部署项目设置中配置。
+
+当前项目库仅支持当前浏览器。向陌生用户开放生成额度前，应在托管层设置调用限额。

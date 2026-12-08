@@ -1,3 +1,4 @@
+import { hasSandboxAccess } from '@/lib/sandbox-access'
 import { NextResponse, type NextRequest } from 'next/server'
 import { Sandbox } from '@vercel/sandbox'
 
@@ -7,10 +8,13 @@ interface Params {
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<Params> }
 ) {
   const cmdParams = await params
+  if (!hasSandboxAccess(request, cmdParams.sandboxId)) {
+    return NextResponse.json({ error: 'Sandbox access expired.' }, { status: 403 })
+  }
   const sandbox = await Sandbox.get(cmdParams)
   const command = await sandbox.getCommand(cmdParams.cmdId)
 

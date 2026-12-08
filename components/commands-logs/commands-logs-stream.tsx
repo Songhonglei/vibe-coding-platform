@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { useSandboxStore } from '@/app/state'
 import stripAnsi from 'strip-ansi'
+import { sandboxHeaders } from '@/lib/sandbox-client'
 import z from 'zod/v3'
 
 type StreamingCommandLogs = Record<
@@ -39,7 +40,9 @@ export function CommandLogsStream() {
               command: command.command,
               args: command.args,
             })
-          })()
+          })().catch(() => {
+            // A project switch or expired sandbox can close an in-flight stream.
+          })
         }
       }
     }
@@ -57,10 +60,11 @@ const logSchema = z.object({
 async function* getCommandLogs(sandboxId: string, cmdId: string) {
   const response = await fetch(
     `/api/sandboxes/${sandboxId}/cmds/${cmdId}/logs`,
-    { headers: { 'Content-Type': 'application/json' } }
+    { headers: sandboxHeaders(sandboxId) }
   )
 
-  const reader = response.body!.getReader()
+  if (!response.ok || !response.body) return
+  const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let line = ''
   while (true) {
@@ -92,7 +96,7 @@ const cmdSchema = z.object({
 })
 
 async function getCommand(sandboxId: string, cmdId: string) {
-  const response = await fetch(`/api/sandboxes/${sandboxId}/cmds/${cmdId}`)
+  const response = await fetch(`/api/sandboxes/${sandboxId}/cmds/${cmdId}`, { headers: sandboxHeaders(sandboxId) })
   const json = await response.json()
   return cmdSchema.parse(json)
 }

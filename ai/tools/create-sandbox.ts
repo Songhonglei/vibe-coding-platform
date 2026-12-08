@@ -1,6 +1,8 @@
 import type { UIMessageStreamWriter, UIMessage } from 'ai'
 import type { DataPart } from '../messages/data-parts'
 import { Sandbox } from '@vercel/sandbox'
+import { issueSandboxKey } from '@/lib/sandbox-access'
+import type { SourceFile } from '@/lib/project-files'
 import { getRichError } from './get-rich-error'
 import { tool } from 'ai'
 import description from './create-sandbox.md'
@@ -8,9 +10,11 @@ import z from 'zod/v3'
 
 interface Params {
   writer: UIMessageStreamWriter<UIMessage<never, DataPart>>
+  restoreFiles: SourceFile[]
+  createWithOptions: (timeout: number, ports?: number[]) => Promise<Sandbox>
 }
 
-export const createSandbox = ({ writer }: Params) =>
+export const createSandbox = ({ writer, restoreFiles, createWithOptions }: Params) =>
   tool({
     description,
     inputSchema: z.object({
@@ -38,19 +42,22 @@ export const createSandbox = ({ writer }: Params) =>
       })
 
       try {
-        const sandbox = await Sandbox.create({
-          timeout: timeout ?? 600000,
-          ports,
-        })
+        const duration = timeout ?? 600000
+        const sandbox = await createWithOptions(duration, ports)
 
         writer.write({
           id: toolCallId,
           type: 'data-create-sandbox',
-          data: { sandboxId: sandbox.sandboxId, status: 'done' },
+          data: {
+            sandboxId: sandbox.sandboxId,
+            accessKey: issueSandboxKey(sandbox.sandboxId, duration),
+            status: 'done',
+          },
         })
 
         return (
           `Sandbox created with ID: ${sandbox.sandboxId}.` +
+          (restoreFiles.length ? `\nRestored ${restoreFiles.length} project files. Inspect them before making changes.` : '') +
           `\nYou can now upload files, run commands, and access services on the exposed ports.`
         )
       } catch (error) {

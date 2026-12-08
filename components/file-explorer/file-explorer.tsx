@@ -12,12 +12,14 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { buildFileTree, type FileNode } from './build-file-tree'
 import { useState, useMemo, useEffect, useCallback, memo } from 'react'
 import { cn } from '@/lib/utils'
+import type { SourceFile } from '@/lib/project-files'
 
 interface Props {
   className: string
   disabled?: boolean
   paths: string[]
   sandboxId?: string
+  savedFiles?: SourceFile[]
 }
 
 export const FileExplorer = memo(function FileExplorer({
@@ -25,6 +27,7 @@ export const FileExplorer = memo(function FileExplorer({
   disabled,
   paths,
   sandboxId,
+  savedFiles = [],
 }: Props) {
   const fileTree = useMemo(() => buildFileTree(paths), [paths])
   const [selected, setSelected] = useState<FileNode | null>(null)
@@ -73,12 +76,15 @@ export const FileExplorer = memo(function FileExplorer({
     [selected, toggleFolder, selectFile]
   )
 
+  const savedFile = savedFiles.find(({ path }) => path === selected?.path.slice(1))
+  const showFile = selected && !disabled && (sandboxId || savedFile)
+
   return (
     <Panel className={className}>
       <PanelHeader>
         <FileIcon className="w-4 mr-2" />
         <span className="font-mono uppercase font-semibold">
-          Sandbox Remote Filesystem
+          项目文件
         </span>
         {selected && !disabled && (
           <span className="ml-auto text-gray-500">{selected.path}</span>
@@ -86,13 +92,15 @@ export const FileExplorer = memo(function FileExplorer({
       </PanelHeader>
 
       <div className="flex text-sm h-[calc(100%-2rem-1px)]">
-        <ScrollArea className="w-1/4 border-r border-primary/18 flex-shrink-0">
+        <ScrollArea className="w-[35%] min-w-[96px] max-w-[235px] border-r border-primary/18 flex-shrink-0">
           <div>{renderFileTree(fs)}</div>
+          {!paths.length && <p className="p-3 text-sm text-muted-foreground">暂无源码</p>}
         </ScrollArea>
-        {selected && sandboxId && !disabled && (
-          <ScrollArea className="w-3/4 flex-shrink-0">
+        {showFile && selected && (
+          <ScrollArea className="min-w-0 flex-1">
             <FileContent
               sandboxId={sandboxId}
+              saved={savedFile}
               path={selected.path.substring(1)}
             />
             <ScrollBar orientation="horizontal" />
@@ -129,9 +137,9 @@ const FileTreeNode = memo(function FileTreeNode({
 
   return (
     <div>
-      <div
+      <button type="button"
         className={cn(
-          `flex items-center py-0.5 px-1 hover:bg-gray-100 cursor-pointer`,
+          `flex w-full items-center py-0.5 px-1 hover:bg-gray-100 cursor-pointer`,
           { 'bg-gray-200/80': selected?.path === node.path }
         )}
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
@@ -152,8 +160,8 @@ const FileTreeNode = memo(function FileTreeNode({
             <FileIcon className="w-4 mr-2 " />
           </>
         )}
-        <span className="">{node.name}</span>
-      </div>
+        <span className="truncate">{node.name}</span>
+      </button>
 
       {node.type === 'folder' && node.expanded && node.children && (
         <div>{renderFileTree(node.children, depth + 1)}</div>

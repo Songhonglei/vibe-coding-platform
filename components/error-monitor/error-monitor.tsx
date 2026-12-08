@@ -19,9 +19,10 @@ import { useSharedChatContext } from '@/lib/chat-context'
 interface Props {
   children: React.ReactNode
   debounceTimeMs?: number
+  paused?: boolean
 }
 
-export function ErrorMonitor({ children, debounceTimeMs = 10000 }: Props) {
+export function ErrorMonitor({ children, debounceTimeMs = 10000, paused = false }: Props) {
   const [pending, startTransition] = useTransition()
   const { cursor, scheduled, setCursor, setScheduled } = useMonitorState()
   const { errors } = useCommandErrorsLogs()
@@ -42,7 +43,7 @@ export function ErrorMonitor({ children, debounceTimeMs = 10000 }: Props) {
   }, [setScheduled])
 
   const status =
-    chatStatus !== 'ready' || fixErrors === false
+    paused || chatStatus !== 'ready' || fixErrors === false
       ? 'disabled'
       : pending || scheduled
       ? 'pending'
@@ -76,8 +77,8 @@ export function ErrorMonitor({ children, debounceTimeMs = 10000 }: Props) {
     }
 
     startTransition(async () => {
-      const summary = await getSummary(errors, prev)
-      if (summary.shouldBeFixed) {
+      const summary = await getSummary(errors, prev).catch(() => null)
+      if (summary?.shouldBeFixed) {
         newErrors.forEach((key) => {
           errorReportCount.current.set(key, 1)
         })

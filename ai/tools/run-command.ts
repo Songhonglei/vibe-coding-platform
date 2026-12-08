@@ -8,9 +8,10 @@ import z from 'zod/v3'
 
 interface Params {
   writer: UIMessageStreamWriter<UIMessage<never, DataPart>>
+  getSandbox: (sandboxId: string) => Promise<Sandbox>
 }
 
-export const runCommand = ({ writer }: Params) =>
+export const runCommand = ({ writer, getSandbox }: Params) =>
   tool({
     description,
     inputSchema: z.object({
@@ -51,7 +52,7 @@ export const runCommand = ({ writer }: Params) =>
       let sandbox: Sandbox | null = null
 
       try {
-        sandbox = await Sandbox.get({ sandboxId })
+        sandbox = await getSandbox(sandboxId)
       } catch (error) {
         const richError = getRichError({
           action: 'get sandbox by id',

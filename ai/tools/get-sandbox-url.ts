@@ -7,9 +7,10 @@ import z from 'zod/v3'
 
 interface Params {
   writer: UIMessageStreamWriter<UIMessage<never, DataPart>>
+  getSandbox: (sandboxId: string) => Promise<Sandbox>
 }
 
-export const getSandboxURL = ({ writer }: Params) =>
+export const getSandboxURL = ({ writer, getSandbox }: Params) =>
   tool({
     description,
     inputSchema: z.object({
@@ -31,7 +32,7 @@ export const getSandboxURL = ({ writer }: Params) =>
         data: { status: 'loading' },
       })
 
-      const sandbox = await Sandbox.get({ sandboxId })
+      const sandbox = await getSandbox(sandboxId)
       const url = sandbox.domain(port)
 
       writer.write({

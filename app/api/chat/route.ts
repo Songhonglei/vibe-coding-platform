@@ -12,6 +12,16 @@ import { getModelOptions } from '@/ai/gateway'
 import { checkBotId } from 'botid/server'
 import { tools } from '@/ai/tools'
 import prompt from './prompt.md'
+import { z } from 'zod'
+import { canAccessSandbox, isSandboxAccessConfigured } from '@/lib/sandbox-access'
+import { sourceFilesSchema } from '@/lib/project-files'
+
+export const maxDuration = 180
+
+const workspaceSchema = z.object({
+  sandbox: z.object({ id: z.string().max(120), key: z.string().max(96) }).optional(),
+  restoreFiles: sourceFilesSchema.optional(),
+})
 
 interface BodyData {
   messages: ChatUIMessage[]
@@ -20,8 +30,24 @@ interface BodyData {
 }
 
 export async function POST(req: Request) {
-  const [checkResult, { messages, modelId = DEFAULT_MODEL, reasoningEffort }] =
-    await Promise.all([checkBotId(), req.json() as Promise<BodyData>])
+  if (!isSandboxAccessConfigured()) {
+    return NextResponse.json({ error: '工作台尚未配置沙箱签名密钥。' }, { status: 503 })
+  }
+  const [checkResult, raw] = await Promise.all([checkBotId(), req.json().catch(() => null)])
+  const parsed = workspaceSchema.safeParse(raw)
+  if (!parsed.success || !Array.isArray(raw?.messages) || raw.messages.length > 150) {
+    return NextResponse.json({ error: '项目请求格式无效。' }, { status: 400 })
+  }
+  const { messages, modelId = DEFAULT_MODEL, reasoningEffort } = raw as BodyData
+  const { sandbox, restoreFiles = [] } = parsed.data
+  if (sandbox && !canAccessSandbox(sandbox.id, sandbox.key)) {
+    return NextResponse.json({ error: '工作环境访问已失效，请恢复项目后重试。' }, { status: 403 })
+  }
+  const sandboxInstruction = sandbox
+    ? `Current project sandbox: ${sandbox.id}. Always use this sandbox ID for this request.`
+    : restoreFiles.length
+      ? 'No active sandbox. Call createSandbox first. It will restore the saved source; inspect those files, then address the latest request or start the existing app. Ignore any old sandbox IDs in history.'
+      : 'No active sandbox. Create one when ready to implement. Ignore any old sandbox IDs in history.'
 
   if (checkResult.isBot) {
     return NextResponse.json({ error: `Bot detected` }, { status: 403 })
@@ -40,7 +66,7 @@ export async function POST(req: Request) {
       execute: async ({ writer }) => {
         const result = streamText({
           ...getModelOptions(modelId, { reasoningEffort }),
-          system: prompt,
+          system: `${prompt}\n\n${sandboxInstruction}`,
           messages: await convertToModelMessages(
             messages.map((message) => {
               message.parts = message.parts.map((part) => {
@@ -62,11 +88,12 @@ export async function POST(req: Request) {
               return message
             })
           ),
+          abortSignal: req.signal,
           stopWhen: stepCountIs(20),
-          tools: tools({ modelId, writer }),
+          tools: tools({ modelId, writer, sandboxId: sandbox?.id, restoreFiles: sandbox ? [] : restoreFiles }),
           onError: (error) => {
             console.error('Error communicating with AI')
-            console.error(JSON.stringify(error, null, 2))
+            console.error(error instanceof Error ? error.name : 'Gateway error')
           },
         })
         result.consumeStream()

@@ -7,6 +7,7 @@ export const errorSchema = z.object({
 export const dataPartSchema = z.object({
   'create-sandbox': z.object({
     sandboxId: z.string().optional(),
+    accessKey: z.string().optional(),
     status: z.enum(['loading', 'done', 'error']),
     error: errorSchema.optional(),
   }),

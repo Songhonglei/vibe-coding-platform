@@ -1,7 +1,7 @@
 import type { ChatUIMessage } from './types'
 import { MessagePart } from './message-part'
 import { BotIcon, UserIcon } from 'lucide-react'
-import { memo, createContext, useContext, useState, useEffect } from 'react'
+import { memo, createContext, useContext, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -21,21 +21,13 @@ export const useReasoningContext = () => {
 }
 
 export const Message = memo(function Message({ message }: Props) {
-  const [expandedReasoningIndex, setExpandedReasoningIndex] = useState<
-    number | null
-  >(null)
+  const latest = message.parts.findLastIndex((part) => part.type === 'reasoning')
+  const [selection, setSelection] = useState<{ latest: number; index: number | null }>()
+  const expandedReasoningIndex = selection?.latest === latest ? selection.index : latest < 0 ? null : latest
 
-  const reasoningParts = message.parts
-    .map((part, index) => ({ part, index }))
-    .filter(({ part }) => part.type === 'reasoning')
-
-  useEffect(() => {
-    if (reasoningParts.length > 0) {
-      const latestReasoningIndex =
-        reasoningParts[reasoningParts.length - 1].index
-      setExpandedReasoningIndex(latestReasoningIndex)
-    }
-  }, [reasoningParts])
+  function setExpandedReasoningIndex(index: number | null) {
+    setSelection({ latest, index })
+  }
 
   return (
     <ReasoningContext.Provider
@@ -52,12 +44,12 @@ export const Message = memo(function Message({ message }: Props) {
           {message.role === 'user' ? (
             <>
               <UserIcon className="ml-auto w-4" />
-              <span>You</span>
+              <span>你</span>
             </>
           ) : (
             <>
               <BotIcon className="w-4" />
-              <span>Assistant ({message.metadata?.model})</span>
+              <span>助手{message.metadata?.model ? `（${message.metadata.model}）` : ''}</span>
             </>
           )}
         </div>

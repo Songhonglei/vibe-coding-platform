@@ -15,8 +15,10 @@ interface SandboxStore {
   generatedFiles: Set<string>
   paths: string[]
   sandboxId?: string
+  accessKey?: string
+  reset: (paths?: string[]) => void
   setChatStatus: (status: ChatStatus) => void
-  setSandboxId: (id: string) => void
+  setSandboxId: (id: string, key: string) => void
   setStatus: (status: 'running' | 'stopped') => void
   setUrl: (url: string, uuid: string) => void
   status?: 'running' | 'stopped'
@@ -50,7 +52,7 @@ export const useSandboxStore = create<SandboxStore>()((set) => ({
     })),
   addLog: (data) => {
     set((state) => {
-      const idx = state.commands.findIndex((c) => c.cmdId === data.cmdId)
+      const idx = state.commands.findIndex((c) => c.cmdId === data.cmdId && c.sandboxId === data.sandboxId)
       if (idx === -1) {
         console.warn(`Command with ID ${data.cmdId} not found.`)
         return state
@@ -74,9 +76,21 @@ export const useSandboxStore = create<SandboxStore>()((set) => ({
     set((state) =>
       state.chatStatus === status ? state : { chatStatus: status }
     ),
-  setSandboxId: (sandboxId) =>
+  reset: (paths = []) => set({
+    accessKey: undefined,
+    sandboxId: undefined,
+    status: undefined,
+    url: undefined,
+    urlUUID: undefined,
+    commands: [],
+    paths,
+    generatedFiles: new Set(),
+    chatStatus: 'ready',
+  }),
+  setSandboxId: (sandboxId, accessKey) =>
     set(() => ({
       sandboxId,
+      accessKey,
       status: 'running',
       commands: [],
       paths: [],
@@ -87,6 +101,7 @@ export const useSandboxStore = create<SandboxStore>()((set) => ({
   setUrl: (url, urlUUID) => set(() => ({ url, urlUUID })),
   upsertCommand: (cmd) => {
     set((state) => {
+      if (state.sandboxId !== cmd.sandboxId) return state
       const existingIdx = state.commands.findIndex((c) => c.cmdId === cmd.cmdId)
       const idx = existingIdx !== -1 ? existingIdx : state.commands.length
       const prev = state.commands[idx] ?? { startedAt: Date.now(), logs: [] }
@@ -123,8 +138,8 @@ export function useDataStateMapper() {
   return (data: DataUIPart<DataPart>) => {
     switch (data.type) {
       case 'data-create-sandbox':
-        if (data.data.sandboxId) {
-          setSandboxId(data.data.sandboxId)
+        if (data.data.sandboxId && data.data.accessKey) {
+          setSandboxId(data.data.sandboxId, data.data.accessKey)
         }
         break
       case 'data-generating-files':

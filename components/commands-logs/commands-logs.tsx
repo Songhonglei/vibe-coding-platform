@@ -23,12 +23,13 @@ export function CommandsLogs(props: Props) {
       <PanelHeader>
         <SquareChevronRight className="mr-2 w-4" />
         <span className="font-mono uppercase font-semibold">
-          Sandbox Remote Output
+          运行日志
         </span>
       </PanelHeader>
       <div className="h-[calc(100%-2rem)]">
         <ScrollArea className="h-full">
           <div className="p-2 space-y-2">
+            {!props.commands.length && <p className="text-sm text-muted-foreground">暂无运行日志</p>}
             {props.commands.map((command) => {
               const date = new Date(command.startedAt).toLocaleTimeString(
                 'en-US',

@@ -1,10 +1,12 @@
+import { isRelativeSourcePath } from '@/lib/project-files'
+import { hasSandboxAccess } from '@/lib/sandbox-access'
 import { NextResponse, type NextRequest } from 'next/server'
 import { Sandbox } from '@vercel/sandbox'
 import z from 'zod/v3'
 
 const FileParamsSchema = z.object({
   sandboxId: z.string(),
-  path: z.string(),
+  path: z.string().refine(isRelativeSourcePath),
 })
 
 export async function GET(
@@ -12,6 +14,9 @@ export async function GET(
   { params }: { params: Promise<{ sandboxId: string }> }
 ) {
   const { sandboxId } = await params
+  if (!hasSandboxAccess(request, sandboxId)) {
+    return NextResponse.json({ error: 'Sandbox access expired.' }, { status: 403 })
+  }
   const fileParams = FileParamsSchema.safeParse({
     path: request.nextUrl.searchParams.get('path'),
     sandboxId,
@@ -41,6 +46,7 @@ export async function GET(
         }
         controller.close()
       },
-    })
+    }),
+    { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } },
   )
 }

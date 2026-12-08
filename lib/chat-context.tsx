@@ -1,48 +1,70 @@
 'use client'
 
 import { type ChatUIMessage } from '@/components/chat/types'
-import { type ReactNode } from 'react'
 import { Chat } from '@ai-sdk/react'
-import { DataPart } from '@/ai/messages/data-parts'
-import { DataUIPart } from 'ai'
-import { createContext, useContext, useMemo, useRef } from 'react'
-import { useDataStateMapper } from '@/app/state'
-import { mutate } from 'swr'
+import { DefaultChatTransport, type DataUIPart } from 'ai'
+import { createContext, useContext, useLayoutEffect, useState, useRef, type ReactNode } from 'react'
+import type { DataPart } from '@/ai/messages/data-parts'
+import { useDataStateMapper, useSandboxStore } from '@/app/state'
+import type { Project } from './workspace-data'
 import { toast } from 'sonner'
 
-interface ChatContextValue {
-  chat: Chat<ChatUIMessage>
-}
+const ChatContext = createContext<Chat<ChatUIMessage> | undefined>(undefined)
 
-const ChatContext = createContext<ChatContextValue | undefined>(undefined)
-
-export function ChatProvider({ children }: { children: ReactNode }) {
+export function ChatProvider({ children, project, onFinish }: {
+  children: ReactNode
+  project: Project
+  onFinish: (messages: ChatUIMessage[]) => void
+}) {
   const mapDataToState = useDataStateMapper()
-  const mapDataToStateRef = useRef(mapDataToState)
-  mapDataToStateRef.current = mapDataToState
+  const current = useRef({ project, onFinish, mapDataToState })
+  useLayoutEffect(() => {
+    current.current = { project, onFinish, mapDataToState }
+  }, [project, onFinish, mapDataToState])
+  // Chat only stores callbacks here. It invokes them when a request is sent or consumed.
+  // eslint-disable-next-line react-hooks/refs
+  const [chat] = useState(() => new Chat<ChatUIMessage>({
+    id: project.id,
+    messages: project.messages.map(({ id, role, text }) => ({
+      id, role, parts: [{ type: 'text', text }],
+    })),
+    transport: new DefaultChatTransport<ChatUIMessage>({
+      prepareSendMessagesRequest: ({ body, messages }) => {
+        const { sandboxId, accessKey, status } = useSandboxStore.getState()
+        const sandbox = sandboxId && accessKey && status === 'running'
+          ? { id: sandboxId, key: accessKey }
+          : undefined
+        // Saved tool results describe a previous sandbox. Keep the conversation
+        // text and provide current runtime/source information separately.
+        const history = sandbox ? messages : messages.map((message) => ({
+          ...message,
+          parts: message.parts.filter((part) => part.type === 'text' || part.type === 'data-report-errors'),
+        })).filter(({ parts }) => parts.length > 0)
+        return {
+          body: {
+            ...body,
+            messages: history.slice(-100),
+            sandbox,
+            restoreFiles: sandbox ? undefined : current.current.project.files,
+          },
+        }
+      },
+    }),
+    onData: (data: DataUIPart<DataPart>) => current.current.mapDataToState(data),
+    onFinish: ({ messages }) => current.current.onFinish(messages),
+    onError: (error) => {
+      let message = error.message
+      try { message = JSON.parse(message).error ?? message } catch {}
+      toast.error(message.length < 240 ? message : '生成请求失败，请重试。')
+      if (message.includes('工作环境访问已失效')) useSandboxStore.getState().setStatus('stopped')
+    },
+  }))
 
-  const chat = useMemo(
-    () =>
-      new Chat<ChatUIMessage>({
-        onToolCall: () => mutate('/api/auth/info'),
-        onData: (data: DataUIPart<DataPart>) => mapDataToStateRef.current(data),
-        onError: (error) => {
-          toast.error(`Communication error with the AI: ${error.message}`)
-          console.error('Error sending message:', error)
-        },
-      }),
-    []
-  )
-
-  return (
-    <ChatContext.Provider value={{ chat }}>{children}</ChatContext.Provider>
-  )
+  return <ChatContext.Provider value={chat}>{children}</ChatContext.Provider>
 }
 
 export function useSharedChatContext() {
-  const context = useContext(ChatContext)
-  if (!context) {
-    throw new Error('useSharedChatContext must be used within a ChatProvider')
-  }
-  return context
+  const chat = useContext(ChatContext)
+  if (!chat) throw new Error('ChatProvider is required.')
+  return { chat }
 }
